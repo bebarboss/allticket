@@ -1,4 +1,7 @@
 from datetime import datetime
+import subprocess
+import platform
+import random
 import time
 import socket
 import threading
@@ -8,7 +11,6 @@ from playwright.sync_api import sync_playwright
 from chrome import open_chrome_debug
 
 
-# Dark mode palette
 BG        = "#0f1117"
 BG2       = "#152455"
 BG3       = "#22263a"
@@ -25,6 +27,14 @@ BORDER    = "#2e3347"
 class StopBotException(Exception):
     pass
 
+def kill_chrome():
+    system = platform.system()
+    if system == "Windows":
+        subprocess.call("taskkill /f /im chrome.exe", shell=True)
+    elif system == "Darwin":
+        subprocess.call("pkill -f 'Google Chrome'", shell=True)
+    else:
+        subprocess.call("pkill -f chrome", shell=True)
 
 def is_chrome_running(port: int) -> bool:
     try:
@@ -65,6 +75,19 @@ def countdown(target_time: str, log, check_pause, check_stop):
 def click_buy_now(page, timeout: int = 30):
     page.wait_for_selector("#buttonWrapper button.btn-atk-primary", timeout=timeout * 1000)
     page.locator("#buttonWrapper button.btn-atk-primary").click()
+
+
+def fill_member_code(page, code: str, log):
+    if not code:
+        return
+    try:
+        page.wait_for_selector("#memberCode", timeout=5000)
+        page.fill("#memberCode", code)
+        page.keyboard.press("Enter")
+        page.wait_for_load_state("networkidle")
+        log(f"Member code filled: {code}")
+    except Exception:
+        pass
 
 
 def click_zone(page, zone: str):
@@ -133,6 +156,7 @@ def run_bot(config, log, check_pause, check_stop, pause):
     port        = int(config["port"])
     count       = int(config["count"])
     target_time = config["time"]
+    member_code  = config["member"]
 
     try:
         if not is_chrome_running(port):
@@ -166,6 +190,7 @@ def run_bot(config, log, check_pause, check_stop, pause):
                 try:
                     log(f"Retry #{retry} — click BUY NOW")
                     click_buy_now(page, timeout=30)
+                    fill_member_code(page, member_code, log) 
                     click_zone(page, zone=zone)
                     page.wait_for_load_state("networkidle")
                     click_available_seat(page, count=count)
@@ -230,6 +255,7 @@ class App(tk.Tk):
             ("Count",    "1"),
             ("Port",     "9222"),
             ("Time",     ""),
+            ("Member",   ""),
         ]
 
         self.entries = {}
@@ -353,4 +379,5 @@ class App(tk.Tk):
 
 
 if __name__ == "__main__":
+    kill_chrome()
     App().mainloop()

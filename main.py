@@ -1,12 +1,15 @@
 from datetime import datetime
 import time
 import socket
+import subprocess
+import platform
 from tqdm import tqdm
 from playwright.sync_api import sync_playwright
 from chrome import open_chrome_debug
 
 EMAIL = "bluebus.boss@gmail.com"
 PASSWORD = "boss1234"
+MEMBER_CODE = "NARAFEST2026"
 URL = "https://www.allticket.com/event/NaraFest2026"
 PORT = 9222
 Zone = "PRE"
@@ -18,6 +21,15 @@ def is_chrome_running(port: int) -> bool:
             return True
     except OSError:
         return False
+    
+def kill_chrome():
+    system = platform.system()
+    if system == "Windows":
+        subprocess.call("taskkill /f /im chrome.exe", shell=True)
+    elif system == "Darwin":
+        subprocess.call("pkill -f 'Google Chrome'", shell=True)
+    else:
+        subprocess.call("pkill -f chrome", shell=True)
 
 
 def login_page(page):
@@ -47,6 +59,15 @@ def click_buy_now(page, timeout: int = 30):
     page.wait_for_selector("#buttonWrapper button.btn-atk-primary", timeout=timeout * 1000)
     page.locator("#buttonWrapper button.btn-atk-primary").click()
 
+def fill_member_code(page, code: str, log):
+    try:
+        page.wait_for_selector("#memberCode", timeout=5000)
+        page.fill("#memberCode", code)
+        page.keyboard.press("Enter")
+        page.wait_for_load_state("networkidle")
+        log(f"Member code filled: {code}")
+    except Exception:
+        pass
 
 def click_zone(page, zone: str):
     page.wait_for_selector("button.btn-outline-info", timeout=15000)
@@ -105,11 +126,14 @@ def wait_for_result(page, timeout: int = 10) -> bool:
         return False
     return True
 
+
+kill_chrome()
 if not is_chrome_running(PORT):
     open_chrome_debug(url=URL, port=PORT)
     time.sleep(3)
 
 with sync_playwright() as p:
+    
     browser = p.chromium.connect_over_cdp(f"http://localhost:{PORT}")
     context = browser.contexts[0]
     page = context.pages[0]
@@ -127,6 +151,7 @@ with sync_playwright() as p:
     while True:
         try:
             click_buy_now(page, timeout=30)
+            fill_member_code(page, MEMBER_CODE, log=print)
             click_zone(page, zone=Zone)
             page.wait_for_load_state("networkidle")
             click_available_seat(page, count=1)
